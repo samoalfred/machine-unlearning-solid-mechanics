@@ -64,6 +64,7 @@ analysis/      the analysis studies of Section 4 (Tables 10-23, Figures 12-16)
 appendix/      the appendix studies (Tables 25-27)
 figures/       scripts that draw the paper's figures from saved results
 template/      apply the method to your own dataset
+python/        PyTorch port of main/ and template/ (see python/README.md)
 legacy/        superseded pre-revision scripts, kept for reference only
 results/       created on first run; every script saves its .mat output here
 ```
@@ -78,6 +79,11 @@ case-study setting.
 feature-target rows with an `is_removed` column (1 = remove, 0 = keep), and it
 trains the biased and retrained models, applies the Newton step and fine-tune,
 and reports the clean, biased, and unlearned errors.
+
+A Python version is in `python/real_data_unlearning.py`, part of a PyTorch port of
+the core pipeline (all six case studies plus this template); see
+[python/README.md](python/README.md). The MATLAB code remains the reference
+implementation for the paper's numbers.
 
 ## Scope
 
