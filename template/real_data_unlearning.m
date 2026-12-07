@@ -51,10 +51,11 @@ else
     Xt = Xn(:,teIdx); yt = yn(teIdx);
     retainMask = ~rm; retainMask(teIdx) = false;   % exclude test points from training
 end
+trainMask = retainMask | rm;                       % all training points (test held out of EVERY model)
 
-Xall = dlarray(Xn);           Tall = dlarray(yn);            % biased: all data
+Xall = dlarray(Xn(:,trainMask)); Tall = dlarray(yn(trainMask)); % biased: retained + removed, no test
 Xcln = dlarray(Xn(:,retainMask)); Tcln = dlarray(yn(retainMask)); % retained (clean) only
-Ntot = size(Xn,2);
+Ntot = nnz(trainMask);
 
 pB = trainAdam(layers, Xall, Tall, adamIters);   % biased (trained on everything)
 pR = trainAdam(layers, Xcln, Tcln, adamIters);   % retrained gold standard (clean only)
@@ -63,6 +64,14 @@ g   = dlfeval(@gradSubset, pB, dlarray(Xn(:,rm)), dlarray(yn(rm)), Ntot, nL);
 lam = powerLambda(pB, Xall, Tall, nL, 25); gam = gammaFrac*lam;
 v   = cgSolve(pB, g, Xall, Tall, gam, cgIters, 1e-6, nL);
 pN  = axpy(pB, 1.0, v);
+% safeguard: reject the Newton step if it inflates the retained loss by more than 5x
+LrB = mseT(pB, extractdata(Xcln), extractdata(Tcln), nL);
+LrN = mseT(pN, extractdata(Xcln), extractdata(Tcln), nL);
+stepAccepted = isfinite(LrN) && LrN <= 5*LrB;
+if ~stepAccepted
+    fprintf('Safeguard: Newton step rejected (retained loss %.3e > 5 x %.3e); fine-tuning from biased model.\n', LrN, LrB);
+    pN = pB;
+end
 pA  = fineTune(pN, Xcln, Tcln, ftIters, nL);     % unlearned
 
 mseB = mseT(pB,Xt,yt,nL); mseR = mseT(pR,Xt,yt,nL); mseA = mseT(pA,Xt,yt,nL);
@@ -72,8 +81,9 @@ fprintf('\n=== Algorithm 1 on real dataset "%s" (%d features, %d points, %d remo
 fprintf('Clean/Retrained MSE : %.3e\n', mseR);
 fprintf('Biased MSE          : %.3e\n', mseB);
 fprintf('Unlearned MSE       : %.3e  (error reduction %.1f%% vs biased)\n', mseA, errRed);
+fprintf('Newton step accepted: %d\n', stepAccepted);
 if ~exist('results','dir'); mkdir('results'); end
-save(fullfile('results','real_data_unlearning.mat'), 'mseR','mseB','mseA','errRed','xcols');
+save(fullfile('results','real_data_unlearning.mat'), 'mseR','mseB','mseA','errRed','xcols','stepAccepted');
 fprintf('Saved results/real_data_unlearning.mat\n');
 
 %% ---- helpers (identical machinery to algorithm2_ff.m) ----
